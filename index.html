@@ -13,7 +13,7 @@
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:system-ui,sans-serif;background:#111;color:#fff;height:100dvh;display:flex;flex-direction:column}
 header,footer{padding:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:#1d2b1d}
-button,label.btn{font-size:17px;padding:12px 14px;border:0;border-radius:8px;background:#3b5d3b;color:#fff;flex:1;text-align:center}
+button,label.btn{touch-action:manipulation;font-size:17px;padding:12px 14px;border:0;border-radius:8px;background:#3b5d3b;color:#fff;flex:1;text-align:center}
 input[type=file]{display:none}
 input[type=number]{width:80px;font-size:18px;padding:8px;border-radius:8px;border:0}
 header{padding-top:calc(8px + env(safe-area-inset-top))}
@@ -32,6 +32,7 @@ header{padding-top:4px!important}
 video{width:100%;flex:1;min-height:0;background:#000}
 #filme div,#porteira div{display:flex;gap:8px}
 #filme button,#porteira div button,#porteira div label{flex:1}
+#recupera{flex:0 0 auto}
 #mais{flex:2;font-size:64px;font-weight:700;background:#2e7d32;touch-action:manipulation;user-select:none;-webkit-user-select:none}
 </style>
 </head>
@@ -45,6 +46,7 @@ video{width:100%;flex:1;min-height:0;background:#000}
   <span>cabeças</span>
   <span>Lote tem <input id="esperado" type="number" inputmode="numeric" min="0"></span>
   <span id="dif"></span>
+  <small style="opacity:.6">v4</small>
 </header>
 <div id="area">
   <canvas id="tela"></canvas>
@@ -57,6 +59,7 @@ video{width:100%;flex:1;min-height:0;background:#000}
   <div id="porteira" hidden>
     <video id="lento" controls playsinline muted hidden></video>
     <button id="mais">+1</button>
+    <button id="recupera" hidden></button>
     <div><button id="menos">−1</button><button id="zera">Zerar</button>
       <label class="btn">🎥 Vídeo lento<input id="arqLento" type="file" accept="video/*"></label></div>
   </div>
@@ -171,14 +174,11 @@ function muda(m){
 }
 $('abaFoto').onclick = () => muda('foto'); $('abaUm').onclick = () => muda('um');
 const soma = n => { um = Math.max(0, n); localStorage.setItem('um', um); if (navigator.vibrate) navigator.vibrate(30); atualiza(); };
-$('mais').onclick = () => soma(um+1); $('menos').onclick = () => soma(um-1);
-let armado = 0;
-function desarma(){ clearTimeout(armado); armado = 0; $('zera').textContent = 'Zerar'; $('zera').style.background = ''; }
-$('zera').onclick = () => {
-  if (armado) { desarma(); soma(0); return; }
-  $('zera').textContent = 'Toque de novo'; $('zera').style.background = '#c62828';
-  armado = setTimeout(desarma, 4000);
-};
+$('mais').onclick = () => { guarda(0); soma(um+1); }; $('menos').onclick = () => { guarda(0); soma(um-1); };
+let antes = 0;
+function guarda(n){ antes = n; $('recupera').hidden = !n; $('recupera').textContent = `↩ Recuperar contagem (${n})`; }
+$('zera').onclick = () => { if (um) guarda(um); soma(0); };
+$('recupera').onclick = () => { soma(antes); guarda(0); };
 function abre(video, campo){ const f = campo.files[0]; if (!f) return false; if (video.src) URL.revokeObjectURL(video.src); video.src = URL.createObjectURL(f); video.hidden = false; campo.value=''; return true; }
 function fechaFilme(){ $('video').pause(); $('filme').hidden = true; }
 $('arqVideo').onchange = e => { if (abre($('video'), e.target)) $('filme').hidden = false; };
