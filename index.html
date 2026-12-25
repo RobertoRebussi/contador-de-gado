@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Contador">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icone.png">
+<title>Contador de Gado</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,sans-serif;background:#111;color:#fff;height:100dvh;display:flex;flex-direction:column}
+header,footer{padding:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:#1d2b1d}
+button,label.btn{font-size:17px;padding:12px 14px;border:0;border-radius:8px;background:#3b5d3b;color:#fff;flex:1;text-align:center}
+input[type=file]{display:none}
+input[type=number]{width:80px;font-size:18px;padding:8px;border-radius:8px;border:0}
+header{padding-top:calc(8px + env(safe-area-inset-top))}
+footer{padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+#total{font-size:40px;font-weight:700;min-width:70px}
+#dif{font-size:16px;flex:1}
+#area{flex:1;position:relative;overflow:hidden;touch-action:none}
+canvas{position:absolute;inset:0;width:100%;height:100%}
+#aviso{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;line-height:1.6;pointer-events:none}
+</style>
+</head>
+<body>
+<header>
+  <span id="total">0</span>
+  <span>cabeças</span>
+  <span>Lote tem <input id="esperado" type="number" inputmode="numeric" min="0"></span>
+  <span id="dif"></span>
+</header>
+<div id="area">
+  <canvas id="tela"></canvas>
+  <div id="aviso">Tire a foto do ponto mais alto possível,<br>pegando o cocho inteiro.<br><br>Toque em cada cabeça para contar.<br>Toque de novo na marca para tirar.<br>Dois dedos aproximam a foto.</div>
+</div>
+<footer>
+  <label class="btn">📷 Tirar foto<input class="arq" type="file" accept="image/*" capture="environment"></label>
+  <label class="btn">🖼️ Galeria<input class="arq" type="file" accept="image/*"></label>
+  <button id="desfaz">↩ Desfazer</button>
+  <button id="salva">💾 Salvar</button>
+</footer>
+<script>
+const tela = document.getElementById('tela'), area = document.getElementById('area'), ctx = tela.getContext('2d');
+const esperado = document.getElementById('esperado');
+let img = null, marcas = [], vista = {x:0, y:0, e:1}, dedos = new Map(), inicio = null, gesto = false;
+
+function ajusta(){
+  const d = devicePixelRatio || 1;
+  tela.width = area.clientWidth * d; tela.height = area.clientHeight * d;
+  if (img) { vista.e = Math.min(area.clientWidth / img.width, area.clientHeight / img.height);
+    vista.x = (area.clientWidth - img.width * vista.e) / 2; vista.y = (area.clientHeight - img.height * vista.e) / 2; }
+  desenha();
+}
+function desenha(){
+  const d = devicePixelRatio || 1;
+  ctx.setTransform(1,0,0,1,0,0); ctx.clearRect(0,0,tela.width,tela.height);
+  if (img) {
+    ctx.setTransform(d,0,0,d,0,0); ctx.drawImage(img, vista.x, vista.y, img.width*vista.e, img.height*vista.e);
+    marcas.forEach((m,i) => bola(ctx, vista.x + m.x*vista.e, vista.y + m.y*vista.e, 12, i+1));
+  }
+  atualiza();
+}
+function bola(c,x,y,r,n){
+  c.beginPath(); c.arc(x,y,r,0,7); c.fillStyle='rgba(220,30,30,.85)'; c.fill();
+  c.lineWidth=r/6; c.strokeStyle='#fff'; c.stroke();
+  c.fillStyle='#fff'; c.font=`bold ${r}px system-ui`; c.textAlign='center'; c.textBaseline='middle'; c.fillText(n,x,y);
+}
+function atualiza(){
+  document.getElementById('total').textContent = marcas.length;
+  const e = +esperado.value, el = document.getElementById('dif');
+  const dif = marcas.length - e;
+  el.textContent = !e ? '' : dif === 0 ? '✅ Bateu' : dif < 0 ? `⚠️ Faltam ${-dif}` : `⚠️ ${dif} a mais`;
+}
+function toque(px,py){
+  const i = marcas.findIndex(m => Math.hypot(vista.x+m.x*vista.e-px, vista.y+m.y*vista.e-py) < 16);
+  if (i >= 0) marcas.splice(i,1);
+  else {
+    const x = (px-vista.x)/vista.e, y = (py-vista.y)/vista.e;
+    if (x>=0 && y>=0 && x<=img.width && y<=img.height) marcas.push({x,y});
+  }
+  desenha();
+}
+const pos = ev => { const r = area.getBoundingClientRect(); return {x:ev.clientX-r.left, y:ev.clientY-r.top}; };
+area.addEventListener('pointerdown', ev => {
+  if (!img) return;
+  area.setPointerCapture(ev.pointerId); dedos.set(ev.pointerId, pos(ev));
+  if (dedos.size === 1) { inicio = pos(ev); gesto = false; } else gesto = true;
+});
+area.addEventListener('pointermove', ev => {
+  if (!dedos.has(ev.pointerId)) return;
+  const antes = [...dedos.values()].map(p => ({...p})), p = pos(ev);
+  if (inicio && Math.hypot(p.x-inicio.x, p.y-inicio.y) > 8) gesto = true;
+  dedos.set(ev.pointerId, p);
+  const agora = [...dedos.values()];
+  if (!gesto) return;
+  if (agora.length === 1) { vista.x += p.x-antes[0].x; vista.y += p.y-antes[0].y; }
+  else {
+    const meio = a => ({x:(a[0].x+a[1].x)/2, y:(a[0].y+a[1].y)/2}), dist = a => Math.hypot(a[0].x-a[1].x, a[0].y-a[1].y);
+    zoom(meio(agora), dist(agora)/(dist(antes)||1));
+    vista.x += meio(agora).x-meio(antes).x; vista.y += meio(agora).y-meio(antes).y;
+  }
+  desenha();
+});
+function zoom(c,f){ const e = Math.min(8, Math.max(.05, vista.e*f)); f = e/vista.e; vista.x = c.x-(c.x-vista.x)*f; vista.y = c.y-(c.y-vista.y)*f; vista.e = e; }
+area.addEventListener('pointerup', ev => {
+  if (!dedos.delete(ev.pointerId)) return;
+  if (!gesto && dedos.size === 0) toque(pos(ev).x, pos(ev).y);
+});
+area.addEventListener('pointercancel', ev => dedos.delete(ev.pointerId));
+area.addEventListener('wheel', ev => { if (!img) return; ev.preventDefault(); zoom(pos(ev), ev.deltaY<0?1.15:1/1.15); desenha(); }, {passive:false});
+
+document.querySelectorAll('.arq').forEach(campo => campo.addEventListener('change', () => {
+  const f = campo.files[0]; if (!f) return;
+  if (marcas.length && !confirm('Trocar a foto apaga as marcas. Continuar?')) { campo.value=''; return; }
+  const nova = new Image(), url = URL.createObjectURL(f);
+  nova.onload = () => { img = nova; marcas = []; document.getElementById('aviso').hidden = true; document.getElementById('aviso').style.display='none'; ajusta(); URL.revokeObjectURL(url); };
+  nova.src = url; campo.value = '';
+}));
+document.getElementById('desfaz').onclick = () => { marcas.pop(); desenha(); };
+document.getElementById('salva').onclick = () => {
+  if (!img) return alert('Tire ou escolha uma foto primeiro.');
+  const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = img.width; c.height = img.height;
+  x.drawImage(img,0,0);
+  const r = Math.max(12, img.width/70);
+  marcas.forEach((m,i) => bola(x,m.x,m.y,r,i+1));
+  const texto = `${new Date().toLocaleString('pt-BR')}  |  ${marcas.length} cabeças` + (+esperado.value ? ` de ${esperado.value}` : '');
+  x.font = `bold ${r*1.6}px system-ui`; x.textAlign='left'; x.textBaseline='top';
+  x.fillStyle = 'rgba(0,0,0,.7)'; x.fillRect(0,0,x.measureText(texto).width+r*2, r*2.6);
+  x.fillStyle = '#fff'; x.fillText(texto, r, r*.5);
+  c.toBlob(b => {
+    const nome = `contagem_${new Date().toISOString().slice(0,10)}_${marcas.length}cab.jpg`;
+    const arq = new File([b], nome, {type:'image/jpeg'});
+    if (navigator.canShare && navigator.canShare({files:[arq]})) { navigator.share({files:[arq]}).catch(()=>{}); return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = nome; a.click(); }, 'image/jpeg', .9);
+};
+esperado.addEventListener('input', atualiza);
+addEventListener('resize', ajusta);
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js');
+ajusta();
+</script>
+</body>
+</html>
