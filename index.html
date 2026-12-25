@@ -112,7 +112,7 @@ function toque(px,py){
 }
 const pos = ev => { const r = area.getBoundingClientRect(); return {x:ev.clientX-r.left, y:ev.clientY-r.top}; };
 area.addEventListener('pointerdown', ev => {
-  if (!img) return;
+  if (!img || ev.target !== tela) return;
   area.setPointerCapture(ev.pointerId); dedos.set(ev.pointerId, pos(ev));
   if (dedos.size === 1) { inicio = pos(ev); gesto = false; } else gesto = true;
 });
@@ -137,7 +137,7 @@ area.addEventListener('pointerup', ev => {
   if (!gesto && dedos.size === 0) toque(pos(ev).x, pos(ev).y);
 });
 area.addEventListener('pointercancel', ev => dedos.delete(ev.pointerId));
-area.addEventListener('wheel', ev => { if (!img) return; ev.preventDefault(); zoom(pos(ev), ev.deltaY<0?1.15:1/1.15); desenha(); }, {passive:false});
+area.addEventListener('wheel', ev => { if (!img || ev.target !== tela) return; ev.preventDefault(); zoom(pos(ev), ev.deltaY<0?1.15:1/1.15); desenha(); }, {passive:false});
 
 document.querySelectorAll('.arq').forEach(campo => campo.addEventListener('change', () => {
   const f = campo.files[0]; if (!f) return;
