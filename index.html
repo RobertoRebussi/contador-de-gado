@@ -172,7 +172,13 @@ function muda(m){
 $('abaFoto').onclick = () => muda('foto'); $('abaUm').onclick = () => muda('um');
 const soma = n => { um = Math.max(0, n); localStorage.setItem('um', um); if (navigator.vibrate) navigator.vibrate(30); atualiza(); };
 $('mais').onclick = () => soma(um+1); $('menos').onclick = () => soma(um-1);
-$('zera').onclick = () => { if (confirm(`Zerar a contagem de ${um} cabeças?`)) soma(0); };
+let armado = 0;
+function desarma(){ clearTimeout(armado); armado = 0; $('zera').textContent = 'Zerar'; $('zera').style.background = ''; }
+$('zera').onclick = () => {
+  if (armado) { desarma(); soma(0); return; }
+  $('zera').textContent = 'Toque de novo'; $('zera').style.background = '#c62828';
+  armado = setTimeout(desarma, 4000);
+};
 function abre(video, campo){ const f = campo.files[0]; if (!f) return false; if (video.src) URL.revokeObjectURL(video.src); video.src = URL.createObjectURL(f); video.hidden = false; campo.value=''; return true; }
 function fechaFilme(){ $('video').pause(); $('filme').hidden = true; }
 $('arqVideo').onchange = e => { if (abre($('video'), e.target)) $('filme').hidden = false; };
