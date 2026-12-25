@@ -21,24 +21,29 @@ footer{padding-bottom:calc(8px + env(safe-area-inset-bottom))}
 #total{font-size:40px;font-weight:700;min-width:70px}
 #dif{font-size:16px;flex:1}
 #area{flex:1;position:relative;overflow:hidden;touch-action:none}
-canvas{position:absolute;inset:0;width:100%;height:100%}
+#tela{position:absolute;inset:0;width:100%;height:100%}
 #aviso{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;line-height:1.6;pointer-events:none}
 nav{display:flex;gap:4px;padding:calc(4px + env(safe-area-inset-top)) 4px 4px;background:#1d2b1d}
 nav button{background:#2a3d2a}
 nav button.on{background:#c9a227;color:#000}
 header{padding-top:4px!important}
 [hidden]{display:none!important}
-#filme,#porteira{position:absolute;inset:0;display:flex;flex-direction:column;background:#111;gap:8px;padding:8px}
+#vauto{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+#vpainel canvas{position:static;flex:1;min-height:0;width:100%;object-fit:contain}
+#vpainel p{text-align:center;line-height:1.5}
+#filme,#porteira,#vpainel{position:absolute;inset:0;display:flex;flex-direction:column;background:#111;gap:8px;padding:8px}
 video{width:100%;flex:1;min-height:0;background:#000}
-#filme div,#porteira div{display:flex;gap:8px}
-#filme button,#porteira div button,#porteira div label{flex:1}
+#filme div,#porteira div,#vpainel div{display:flex;gap:8px}
+#filme button,#porteira div button,#porteira div label,#vpainel div>*{flex:1}
 #recupera{flex:0 0 auto}
+#espera{position:absolute;left:8px;right:8px;top:8px;z-index:2;background:#000c;color:#fff;padding:12px;border-radius:8px;text-align:center;pointer-events:none}
 #mais{flex:2;font-size:64px;font-weight:700;background:#2e7d32;touch-action:manipulation;user-select:none;-webkit-user-select:none}
 </style>
 </head>
 <body>
 <nav>
-  <button id="abaFoto" class="on">📷 Foto ou vídeo</button>
+  <button id="abaFoto" class="on">📷 Foto</button>
+  <button id="abaVid">🎥 Vídeo automático</button>
   <button id="abaUm">🐄 Um por um</button>
 </nav>
 <header>
@@ -46,15 +51,22 @@ video{width:100%;flex:1;min-height:0;background:#000}
   <span>cabeças</span>
   <span>Lote tem <input id="esperado" type="number" inputmode="numeric" min="0"></span>
   <span id="dif"></span>
-  <small style="opacity:.6">v4</small>
+  <small style="opacity:.6">v6</small>
 </header>
 <div id="area">
   <canvas id="tela"></canvas>
-  <div id="aviso">Tire a foto do ponto mais alto possível,<br>pegando o gado todo.<br><br>Toque em cada cabeça para contar.<br>Toque de novo na marca para tirar.<br>Dois dedos aproximam a foto.</div>
+  <div id="espera" hidden></div>
+  <div id="aviso">Tire a foto do ponto mais alto possível,<br>pegando o gado todo.<br><br>O aplicativo conta sozinho.<br>Toque nas cabeças que faltarem.<br>Toque de novo na marca para tirar.<br>Dois dedos aproximam a foto.</div>
   <div id="filme" hidden>
     <video id="video" controls playsinline muted></video>
     <div><button id="volta">⏪ Voltar</button><button id="avanca">Avançar ⏩</button></div>
     <div><button id="fecha">Fechar</button><button id="quadro">✅ Contar neste quadro</button></div>
+  </div>
+  <div id="vpainel" hidden>
+    <video id="vauto" playsinline muted preload="auto"></video>
+    <canvas id="vtela"></canvas>
+    <p id="vtexto">Filme de lado, com o celular parado, o gado passando um atrás do outro pela frente.<br>O aplicativo conta quem cruza a linha do meio.</p>
+    <div><button id="vparar" hidden>⏹️ Parar</button><label class="btn">🎥 Gravar ou escolher vídeo<input id="varq" type="file" accept="video/*"></label></div>
   </div>
   <div id="porteira" hidden>
     <video id="lento" controls playsinline muted hidden></video>
@@ -71,6 +83,9 @@ video{width:100%;flex:1;min-height:0;background:#000}
   <button id="desfaz">↩ Desfazer</button>
   <button id="salva">💾 Salvar</button>
 </footer>
+<script src="ort.wasm.min.js"></script>
+<script src="auto.js"></script>
+<script src="video.js"></script>
 <script>
 const tela = document.getElementById('tela'), area = document.getElementById('area'), ctx = tela.getContext('2d');
 const esperado = document.getElementById('esperado');
@@ -88,7 +103,7 @@ function desenha(){
   ctx.setTransform(1,0,0,1,0,0); ctx.clearRect(0,0,tela.width,tela.height);
   if (img) {
     ctx.setTransform(d,0,0,d,0,0); ctx.drawImage(img, vista.x, vista.y, img.width*vista.e, img.height*vista.e);
-    marcas.forEach((m,i) => bola(ctx, vista.x + m.x*vista.e, vista.y + m.y*vista.e, 12, i+1));
+    marcas.forEach((m,i) => bola(ctx, vista.x + m.x*vista.e, vista.y + m.y*vista.e, 9, i+1));
   }
   atualiza();
 }
@@ -98,7 +113,7 @@ function bola(c,x,y,r,n){
   c.fillStyle='#fff'; c.font=`bold ${r}px system-ui`; c.textAlign='center'; c.textBaseline='middle'; c.fillText(n,x,y);
 }
 function atualiza(){
-  const n = modo === 'um' ? um : marcas.length;
+  const n = modo === 'um' ? um : modo === 'vid' ? totalVideo : marcas.length;
   document.getElementById('total').textContent = n;
   const e = +esperado.value, el = document.getElementById('dif');
   const dif = n - e;
@@ -146,7 +161,7 @@ document.querySelectorAll('.arq').forEach(campo => campo.addEventListener('chang
   const f = campo.files[0]; if (!f) return;
   if (marcas.length && !confirm('Trocar a foto apaga as marcas. Continuar?')) { campo.value=''; return; }
   const nova = new Image(), url = URL.createObjectURL(f);
-  nova.onload = () => { img = nova; marcas = []; document.getElementById('aviso').hidden = true; document.getElementById('aviso').style.display='none'; ajusta(); URL.revokeObjectURL(url); };
+  nova.onload = () => { img = nova; marcas = []; document.getElementById('aviso').hidden = true; document.getElementById('aviso').style.display='none'; ajusta(); URL.revokeObjectURL(url); contaSozinho(); };
   nova.src = url; campo.value = '';
 }));
 document.getElementById('desfaz').onclick = () => { marcas.pop(); desenha(); };
@@ -169,10 +184,12 @@ document.getElementById('salva').onclick = () => {
 const $ = id => document.getElementById(id);
 function muda(m){
   modo = m; $('abaFoto').classList.toggle('on', m==='foto'); $('abaUm').classList.toggle('on', m==='um');
-  $('porteira').hidden = m!=='um'; document.querySelector('footer').hidden = m!=='foto';
+  $('porteira').hidden = m!=='um'; $('abaVid').classList.toggle('on', m==='vid'); $('vpainel').hidden = m!=='vid'; if (m!=='vid') parar = true; document.querySelector('footer').hidden = m!=='foto';
   fechaFilme(); $('lento').pause(); ajusta();
 }
-$('abaFoto').onclick = () => muda('foto'); $('abaUm').onclick = () => muda('um');
+$('abaFoto').onclick = () => muda('foto'); $('abaVid').onclick = () => muda('vid');
+$('vparar').onclick = () => { parar = true; };
+$('varq').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) contaVideo(f); }; $('abaUm').onclick = () => muda('um');
 const soma = n => { um = Math.max(0, n); localStorage.setItem('um', um); if (navigator.vibrate) navigator.vibrate(30); atualiza(); };
 $('mais').onclick = () => { guarda(0); soma(um+1); }; $('menos').onclick = () => { guarda(0); soma(um-1); };
 let antes = 0;
@@ -190,7 +207,7 @@ $('quadro').onclick = () => {
   const v = $('video'); if (!v.videoWidth) return alert('Espere o vídeo carregar.');
   if (marcas.length && !confirm('Trocar a imagem apaga as marcas. Continuar?')) return;
   const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v,0,0);
-  img = c; marcas = []; $('aviso').style.display='none'; fechaFilme(); ajusta();
+  img = c; marcas = []; $('aviso').style.display='none'; fechaFilme(); ajusta(); contaSozinho();
 };
 esperado.addEventListener('input', atualiza);
 addEventListener('resize', ajusta);
